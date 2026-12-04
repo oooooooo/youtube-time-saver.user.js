@@ -712,6 +712,142 @@ describe("timestamps", () => {
 		]);
 	});
 
+	it("adds the next line to a title of three characters or less", async () => {
+		stubInnertube([
+			[
+				"セトリです！Japanese and English setlist!!!",
+				"0, 1:56",
+				"声入り",
+				"Start",
+				"",
+				"1, 3:47",
+				"回る空うさぎ / Orangestar",
+				"Mawaru Sora Usagi(Spinning Sky Rabbit) / Orangestar",
+				"",
+				"2, 8:39",
+				"帝国少女 / R Sound Design",
+			].join("\r\n"),
+		]);
+		loadScript();
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+
+		timestampsButton().click();
+
+		expect(timestampLabels()).toEqual([
+			"1:56 0, 声入り",
+			"3:47 1, 回る空うさぎ / Orangestar",
+			"8:39 2, 帝国少女 / R Sound Design",
+		]);
+	});
+
+	it("uses the next line as the title of a line that has only a time", async () => {
+		stubInnertube([
+			["1:00", "Song A", "2:00", "Song B", "3:00", "Song C"].join("\n"),
+		]);
+		loadScript();
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+
+		timestampsButton().click();
+
+		expect(timestampLabels()).toEqual([
+			"1:00 Song A",
+			"2:00 Song B",
+			"3:00 Song C",
+		]);
+	});
+
+	it("keeps a title of four characters without the next line", async () => {
+		stubInnertube([
+			["1:00 abc", "x", "2:00 abcd", "y", "3:00 夜に駆ける", "z"].join("\n"),
+		]);
+		loadScript();
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+
+		timestampsButton().click();
+
+		expect(timestampLabels()).toEqual([
+			"1:00 abc x",
+			"2:00 abcd",
+			"3:00 夜に駆ける",
+		]);
+	});
+
+	it("keeps one line with the next line when a summary repeats a short title", async () => {
+		stubInnertube([
+			[
+				"1:00 A",
+				"2:00 Song B",
+				"",
+				"1:00 A",
+				"Artist A",
+				"2:00 Song B",
+				"3:00 Song C",
+			].join("\n"),
+		]);
+		loadScript();
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+
+		timestampsButton().click();
+
+		expect(timestampLabels()).toEqual([
+			"1:00 A Artist A",
+			"2:00 Song B",
+			"3:00 Song C",
+		]);
+	});
+
+	it("adds the next line to a short title in a tab-separated line", async () => {
+		stubInnertube([
+			[
+				"1\tab\t0:10:21",
+				"Song A",
+				"2\tSong B\t0:17:27",
+				"3\tSong C\t0:20:00",
+			].join("\n"),
+		]);
+		loadScript();
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+
+		timestampsButton().click();
+
+		expect(timestampLabels()).toEqual([
+			"0:10:21 ab Song A",
+			"0:17:27 Song B",
+			"0:20:00 Song C",
+		]);
+	});
+
+	it("does not add a next line that is empty or has its own time", async () => {
+		stubInnertube([
+			[
+				"1:00 a",
+				"b 2:00",
+				"3:00 c",
+				"5/20(水) 18:00",
+				"4:00 d",
+				"  ",
+				"after",
+				"5:00 e",
+				"",
+				"after",
+				"6:00 f",
+			].join("\n"),
+		]);
+		loadScript();
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+
+		timestampsButton().click();
+
+		expect(timestampLabels()).toEqual([
+			"1:00 a",
+			"2:00 b",
+			"3:00 c",
+			"4:00 d",
+			"5:00 e",
+			"6:00 f",
+		]);
+	});
+
 	it("leaves 0:00 lines out of the setlist", async () => {
 		stubInnertube([
 			[
@@ -1164,6 +1300,19 @@ describe("auto seek to the start", () => {
 			expect(player.seekTo).toHaveBeenCalledWith(65, true),
 		);
 		expect(player.seekTo).toHaveBeenCalledTimes(1);
+	});
+
+	it("jumps to a time whose next line says the stream started", async () => {
+		stubInnertube([
+			["1:56", "開始", "3:47", "Song A", "8:39", "Song B"].join("\n"),
+		]);
+		const player = stubPlayingVideo();
+
+		loadScript();
+
+		await vi.waitFor(() =>
+			expect(player.seekTo).toHaveBeenCalledWith(116, true),
+		);
 	});
 
 	it("jumps to a comment that is only a timestamp", async () => {

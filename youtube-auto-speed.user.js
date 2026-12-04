@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Auto Speed
 // @namespace    https://github.com/oooooooo/youtube-auto-speed
-// @version      1.6.0
+// @version      1.7.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -43,6 +43,9 @@
 	const TIMESTAMP_RE =
 		/(?<![\d:])((?:\d{1,2}:[0-5]\d|\d{1,3}):[0-5]\d)(?![\d:])/;
 	const TRACK_NUMBER_RE = /^\d+[.)]?$/;
+	// Some setlists put the song on the line after the time ("0, 1:56" then
+	// "声入り"), which leaves only a track number or nothing as the title.
+	const MAX_SHORT_TITLE_LENGTH = 3;
 	// Viewers often post just the start time ("0:17") as a comment.
 	const TIMESTAMP_ONLY_RE = new RegExp(`^${TIMESTAMP_RE.source}$`);
 	// A time next to a date ("5/20(水) 18:00", "2026/6/11", "6月17日") is a clock
@@ -390,26 +393,35 @@
 		return { time: m[1], rest: rest.map((f) => f.trim()) };
 	}
 
+	function appendNextLineToShortTitle(title, nextLine = "") {
+		const next = nextLine.trim();
+		if ([...title].length > MAX_SHORT_TITLE_LENGTH) return title;
+		if (!next || TIMESTAMP_RE.test(next)) return title;
+		return title ? `${title} ${next}` : next;
+	}
+
 	// Some comments put a summary (e.g. one line per guest) before the full
 	// list and repeat its lines there, so the lines are sorted by time and a
-	// line that repeats an earlier one is dropped.
+	// line that repeats an earlier one is dropped. Lines are compared before
+	// the next line is added, because only the copy in the full list may be
+	// followed by its song; the longer title is kept.
 	function parseSetlist(text) {
-		const entries = [];
-		const seen = new Set();
-		for (const line of text.split(/\r?\n/)) {
+		const entries = new Map();
+		const lines = text.split(/\r?\n/);
+		for (const [i, line] of lines.entries()) {
 			if (DATE_RE.test(line)) continue;
 			const parts = splitSetlistLine(line);
 			if (!parts) continue;
 			const seconds = parseTimestamp(parts.time);
 			// 0:00 marks the waiting screen, not a song or the stream start.
 			if (seconds === 0) continue;
-			const title = setlistTitle(parts.rest);
-			const key = `${seconds}\t${title}`;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			entries.push({ time: parts.time, seconds, title });
+			const ownTitle = setlistTitle(parts.rest);
+			const title = appendNextLineToShortTitle(ownTitle, lines[i + 1]);
+			const key = `${seconds}\t${ownTitle}`;
+			if (entries.get(key)?.title.length >= title.length) continue;
+			entries.set(key, { time: parts.time, seconds, title });
 		}
-		return entries.sort((a, b) => a.seconds - b.seconds);
+		return [...entries.values()].sort((a, b) => a.seconds - b.seconds);
 	}
 
 	function pickSetlist(commentTexts) {
