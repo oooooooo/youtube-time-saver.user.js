@@ -22,16 +22,16 @@
 	const RATE_FAST = 3.0;
 	const RATE_FASTER = 3.5;
 	const BUTTON_RATES = [RATE_SLOW, RATE_MID, RATE_FAST, RATE_FASTER];
-	const STORAGE_KEY = "yt-auto-speed-default-rate";
-	const CONTAINER_ID = "yt-speed-buttons-container-v4";
-	const BTN_CLASS = "yt-speed-btn-v5";
+	const STORAGE_KEY = "youtube-time-saver-default-rate";
+	const CONTAINER_ID = "youtube-time-saver-buttons";
+	const BTN_CLASS = "youtube-time-saver-btn";
 	const AUTO_RETRY_COUNT = 15;
 	const AUTO_RETRY_INTERVAL_MS = 120;
 	const ENFORCE_MS = 2000;
-	const TIMESTAMPS_BTN_ID = "yt-speed-timestamps-btn";
-	const TIMESTAMPS_PANEL_ID = "yt-speed-timestamps-panel";
+	const TIMESTAMPS_BTN_ID = "youtube-time-saver-timestamps-btn";
+	const TIMESTAMPS_PANEL_ID = "youtube-time-saver-timestamps-panel";
 	const HOVER_CLOSE_DELAY_MS = 300;
-	const TIME_CLASS = "yt-speed-time";
+	const TIME_CLASS = "youtube-time-saver-time";
 	const MIN_SETLIST_ENTRIES = 3;
 	// Top comments come back in a slightly different order on every request,
 	// so the setlist is not always on the first page.
@@ -155,9 +155,9 @@
 	}
 
 	function injectStyle() {
-		if (!document.getElementById("yt-speed-buttons-style")) {
+		if (!document.getElementById("youtube-time-saver-style")) {
 			const s = document.createElement("style");
-			s.id = "yt-speed-buttons-style";
+			s.id = "youtube-time-saver-style";
 			s.textContent = style;
 			document.head.appendChild(s);
 		}

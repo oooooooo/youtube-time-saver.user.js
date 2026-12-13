@@ -7,7 +7,7 @@ const SCRIPT = readFileSync(
 	join(import.meta.dirname, "youtube-time-saver.user.js"),
 	"utf8",
 );
-const STORAGE_KEY = "yt-auto-speed-default-rate";
+const STORAGE_KEY = "youtube-time-saver-default-rate";
 
 function loadScript() {
 	new Function(SCRIPT)();
@@ -214,7 +214,9 @@ function timestampsButton() {
 }
 
 function timestampRows() {
-	return [...document.querySelectorAll("#yt-speed-timestamps-panel button")];
+	return [
+		...document.querySelectorAll("#youtube-time-saver-timestamps-panel button"),
+	];
 }
 
 function timestampLabels() {
@@ -222,7 +224,7 @@ function timestampLabels() {
 }
 
 function timestampsPanel() {
-	return document.getElementById("yt-speed-timestamps-panel");
+	return document.getElementById("youtube-time-saver-timestamps-panel");
 }
 
 function hover(el) {
@@ -234,7 +236,7 @@ function unhover(el) {
 }
 
 function timestampsPanelOpen() {
-	const panel = document.getElementById("yt-speed-timestamps-panel");
+	const panel = document.getElementById("youtube-time-saver-timestamps-panel");
 	return panel != null && !panel.hidden;
 }
 
@@ -633,7 +635,9 @@ describe("timestamps", () => {
 		timestampsButton().click();
 
 		const row = timestampRows()[1];
-		expect(row.querySelector(".yt-speed-time").textContent).toBe("00:22:32");
+		expect(row.querySelector(".youtube-time-saver-time").textContent).toBe(
+			"00:22:32",
+		);
 		expect(row.textContent).toBe("00:22:32 都落ち / ヨルシカ");
 	});
 
