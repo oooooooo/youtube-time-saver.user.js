@@ -1383,3 +1383,87 @@ describe("auto seek to the start", () => {
 		expect(player.seekTo).toHaveBeenCalledWith(9 * 60 + 18, true);
 	});
 });
+
+describe("next timestamp", () => {
+	beforeEach(() => {
+		history.replaceState(null, "", "/watch?v=abc&t=1");
+	});
+
+	function stubVideoAt(currentTime) {
+		const { player, video } = stubWatchPlayer({
+			videoId: "abc",
+			title: "Talk",
+			duration: 7200,
+		});
+		Object.defineProperty(video, "currentTime", {
+			value: currentTime,
+			configurable: true,
+			writable: true,
+		});
+		return { player, video };
+	}
+
+	const LIST = ["0:45 Song A", "2:02 Song B", "3:30 Song C"].join("\n");
+
+	it("shows the NEXT button with the TIMESTAMPS button", async () => {
+		stubInnertube([LIST]);
+		stubVideoAt(0);
+
+		loadScript();
+
+		expect(button("NEXT").hidden).toBe(true);
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		expect(button("NEXT").hidden).toBe(false);
+	});
+
+	it("jumps to the first line after the current position", async () => {
+		stubInnertube([LIST]);
+		const { player } = stubVideoAt(70);
+
+		loadScript();
+		await vi.waitFor(() => expect(button("NEXT").hidden).toBe(false));
+		button("NEXT").click();
+
+		expect(player.seekTo).toHaveBeenCalledWith(122, true);
+	});
+
+	it("skips the line the video has just jumped to", async () => {
+		stubInnertube([LIST]);
+		const { player } = stubVideoAt(122.3);
+
+		loadScript();
+		await vi.waitFor(() => expect(button("NEXT").hidden).toBe(false));
+		button("NEXT").click();
+
+		expect(player.seekTo).toHaveBeenCalledWith(210, true);
+	});
+
+	it("shows the next line as a tooltip", async () => {
+		stubInnertube([LIST]);
+		const { video } = stubVideoAt(70);
+
+		loadScript();
+		await vi.waitFor(() => expect(button("NEXT").hidden).toBe(false));
+		hover(button("NEXT"));
+		expect(button("NEXT").title).toBe("2:02 Song B");
+
+		video.currentTime = 150;
+		hover(button("NEXT"));
+		expect(button("NEXT").title).toBe("3:30 Song C");
+
+		video.currentTime = 300;
+		hover(button("NEXT"));
+		expect(button("NEXT").title).toBe("");
+	});
+
+	it("does nothing after the last line", async () => {
+		stubInnertube([LIST]);
+		const { player } = stubVideoAt(300);
+
+		loadScript();
+		await vi.waitFor(() => expect(button("NEXT").hidden).toBe(false));
+		button("NEXT").click();
+
+		expect(player.seekTo).not.toHaveBeenCalled();
+	});
+});

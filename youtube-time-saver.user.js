@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Time Saver
 // @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
-// @version      2.0.0
+// @version      2.1.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -30,6 +30,10 @@
 	const ENFORCE_MS = 2000;
 	const TIMESTAMPS_BTN_ID = "youtube-time-saver-timestamps-btn";
 	const TIMESTAMPS_PANEL_ID = "youtube-time-saver-timestamps-panel";
+	const NEXT_BTN_ID = "youtube-time-saver-next-btn";
+	// Right after NEXT jumps to a line, the video is at that line's time or a
+	// little past it, so a line this close is the current one, not the next.
+	const NEXT_MIN_GAP_SEC = 1;
 	const HOVER_CLOSE_DELAY_MS = 300;
 	const TIME_CLASS = "youtube-time-saver-time";
 	const MIN_SETLIST_ENTRIES = 3;
@@ -337,6 +341,22 @@
 		timestampsBtn.hidden = true;
 		container.appendChild(timestampsBtn);
 
+		const nextBtn = document.createElement("button");
+		nextBtn.id = NEXT_BTN_ID;
+		nextBtn.className = BTN_CLASS;
+		nextBtn.textContent = "NEXT";
+		nextBtn.hidden = true;
+		nextBtn.onclick = seekToNextTimestamp;
+		// The next line depends on the current position, so the tooltip is
+		// worked out when the pointer arrives rather than when the list loads.
+		nextBtn.addEventListener("mouseenter", () => {
+			const next = nextTimestamp();
+			nextBtn.title = next
+				? [next.time, next.title].filter(Boolean).join(" ")
+				: "";
+		});
+		container.appendChild(nextBtn);
+
 		const panel = document.createElement("div");
 		panel.id = TIMESTAMPS_PANEL_ID;
 		panel.hidden = true;
@@ -573,6 +593,19 @@
 		return true;
 	}
 
+	function nextTimestamp() {
+		const video = mainVideo();
+		if (!video) return undefined;
+		return timestampEntries.find(
+			(entry) => entry.seconds >= video.currentTime + NEXT_MIN_GAP_SEC,
+		);
+	}
+
+	function seekToNextTimestamp() {
+		const next = nextTimestamp();
+		if (next) seekTo(next.seconds);
+	}
+
 	function setTimestamps(entries) {
 		timestampEntries = entries;
 		renderTimestamps();
@@ -581,7 +614,8 @@
 	function renderTimestamps() {
 		const btn = document.getElementById(TIMESTAMPS_BTN_ID);
 		const panel = document.getElementById(TIMESTAMPS_PANEL_ID);
-		if (!btn || !panel) return;
+		const nextBtn = document.getElementById(NEXT_BTN_ID);
+		if (!btn || !panel || !nextBtn) return;
 
 		// Keep the list open while later pages refine it.
 		if (timestampEntries.length === 0) panel.hidden = true;
@@ -602,6 +636,7 @@
 			}),
 		);
 		btn.hidden = timestampEntries.length === 0;
+		nextBtn.hidden = btn.hidden;
 	}
 
 	async function loadTimestamps() {

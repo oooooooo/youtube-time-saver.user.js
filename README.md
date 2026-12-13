@@ -37,6 +37,11 @@ The earliest comment that is only a timestamp (e.g. `0:17`) is added as
 `0:17 START` at the top of the list, unless the list already has an earlier
 line. The button also appears when there is only such a comment.
 
+A `NEXT` button next to it jumps to the first line after the current
+position: at `1:10` in a list with `0:45`, `2:02` and `3:30`, it jumps to
+`2:02`. Hovering over it shows that line (`2:02 Song B`) as a tooltip.
+At the last line it does nothing.
+
 When the list has a start line (a title with `START`, `開始` or `スタート`),
 the video jumps there automatically once, unless the URL has a start
 position (`&t=`) or the video is already past it.
