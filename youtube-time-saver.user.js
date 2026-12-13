@@ -1,14 +1,14 @@
 // ==UserScript==
-// @name         YouTube Auto Speed
-// @namespace    https://github.com/oooooooo/youtube-auto-speed
-// @version      1.7.0
+// @name         YouTube Time Saver
+// @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
+// @version      2.0.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
 // @run-at       document-start
-// @updateURL    https://github.com/oooooooo/youtube-auto-speed/raw/main/youtube-auto-speed.user.js
-// @downloadURL  https://github.com/oooooooo/youtube-auto-speed/raw/main/youtube-auto-speed.user.js
-// @supportURL   https://github.com/oooooooo/youtube-auto-speed
+// @updateURL    https://github.com/oooooooo/youtube-time-saver.user.js/raw/main/youtube-time-saver.user.js
+// @downloadURL  https://github.com/oooooooo/youtube-time-saver.user.js/raw/main/youtube-time-saver.user.js
+// @supportURL   https://github.com/oooooooo/youtube-time-saver.user.js
 // @grant        none
 // ==/UserScript==
 
@@ -534,7 +534,7 @@
 		const at =
 			err?.stack?.match(SOURCE_LOCATION_RE)?.[1] ??
 			new Error().stack?.match(SOURCE_LOCATION_RE)?.[1] ??
-			"youtube-auto-speed.user.js";
+			"youtube-time-saver.user.js";
 		console.warn({
 			type: "about:blank",
 			title,

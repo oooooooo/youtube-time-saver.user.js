@@ -1,4 +1,4 @@
-# YouTube Auto Speed
+# YouTube Time Saver
 
 A userscript that plays YouTube videos at 3.0x, except for music at 1.0x.
 
@@ -47,7 +47,7 @@ so this feature may stop working if YouTube changes it.
 ## Installation
 
 Install
-[youtube-auto-speed.user.js](https://github.com/oooooooo/youtube-auto-speed/raw/main/youtube-auto-speed.user.js)
+[youtube-time-saver.user.js](https://github.com/oooooooo/youtube-time-saver.user.js/raw/main/youtube-time-saver.user.js)
 with a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/).
 
 ## License

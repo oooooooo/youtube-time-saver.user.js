@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const SCRIPT = readFileSync(
-	join(import.meta.dirname, "youtube-auto-speed.user.js"),
+	join(import.meta.dirname, "youtube-time-saver.user.js"),
 	"utf8",
 );
 const STORAGE_KEY = "yt-auto-speed-default-rate";
