@@ -1319,6 +1319,28 @@ describe("auto seek to the start", () => {
 		);
 	});
 
+	it("jumps to a time whose next line says the voice comes in", async () => {
+		stubInnertube([
+			[
+				"0, 1:56",
+				"声入り",
+				"",
+				"1, 3:47",
+				"回る空うさぎ / Orangestar",
+				"",
+				"2, 8:39",
+				"帝国少女 / R Sound Design",
+			].join("\r\n"),
+		]);
+		const player = stubPlayingVideo();
+
+		loadScript();
+
+		await vi.waitFor(() =>
+			expect(player.seekTo).toHaveBeenCalledWith(116, true),
+		);
+	});
+
 	it("jumps to a comment that is only a timestamp", async () => {
 		stubInnertube(["0:17"]);
 		const player = stubPlayingVideo();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Time Saver
 // @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
-// @version      2.1.0
+// @version      2.2.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -57,8 +57,9 @@
 	// "1/2" is not a date because it can be a song title.
 	const DATE_RE =
 		/\d{1,2}\/\d{1,2}\s*[(（][日月火水木金土]|\d{4}\/\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}日/;
-	// Lines such as "00:09:18 START" or "00:01:05 配信開始" mark the start.
-	const START_TITLE_RE = /start|開始|スタート/i;
+	// Lines such as "00:09:18 START", "00:01:05 配信開始" or "1:56 声入り" (the
+	// streamer's voice comes in) mark the start.
+	const START_TITLE_RE = /start|開始|スタート|声入り/i;
 	// Used only when the page has no ytcfg, e.g. before YouTube finishes booting.
 	const SOURCE_LOCATION_RE = /([^\s()/]+:\d+):\d+/;
 	const FALLBACK_INNERTUBE_CONTEXT = {

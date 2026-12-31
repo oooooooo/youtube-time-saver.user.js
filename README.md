@@ -42,8 +42,8 @@ position: at `1:10` in a list with `0:45`, `2:02` and `3:30`, it jumps to
 `2:02`. Hovering over it shows that line (`2:02 Song B`) as a tooltip.
 At the last line it does nothing.
 
-When the list has a start line (a title with `START`, `開始` or `スタート`),
-the video jumps there automatically once, unless the URL has a start
+When the list has a start line (a title with `START`, `開始`, `スタート` or
+`声入り`), the video jumps there automatically once, unless the URL has a start
 position (`&t=`) or the video is already past it.
 
 The comments are fetched from YouTube's internal API,
