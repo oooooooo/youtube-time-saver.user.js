@@ -46,26 +46,37 @@ const SETLIST_COMMENT = [
 	"1:00:56 怪獣の花唄 / Vaundy",
 ].join("\r\n");
 
-function nextResponse() {
+// The description of a video whose comments had no timestamps, shortened.
+const SETLIST_DESCRIPTION = [
+	"よいお年を～",
+	"",
+	"00:00 OP",
+	"02:03 スタート",
+	"05:01 ベストバイ1個目",
+	"42:56 ベストライブの話",
+	"―――",
+	"~12/20まで！",
+].join("\n");
+
+function nextResponse(description, commentsDisabled) {
 	return {
 		contents: {
 			twoColumnWatchNextResults: {
 				results: {
 					results: {
 						contents: [
+							{
+								videoSecondaryInfoRenderer: {
+									attributedDescription: { content: description },
+								},
+							},
 							{ itemSectionRenderer: { contents: [] } },
 							{
 								itemSectionRenderer: {
 									sectionIdentifier: "comment-item-section",
-									contents: [
-										{
-											continuationItemRenderer: {
-												continuationEndpoint: {
-													continuationCommand: { token: "COMMENTS_TOKEN" },
-												},
-											},
-										},
-									],
+									contents: commentsDisabled
+										? []
+										: [continuationItem("COMMENTS_TOKEN")],
 								},
 							},
 						],
@@ -114,19 +125,29 @@ function commentsResponse(texts, nextToken = null) {
 	};
 }
 
-function stubInnertube(commentTexts) {
-	return stubInnertubePages([commentTexts]);
+function stubInnertube(commentTexts, options) {
+	return stubInnertubePages([commentTexts], options);
 }
 
 // pages[i] holds the comment texts of page i + 1. Page n is requested with
 // the token "COMMENTS_TOKEN" for n = 1 and "PAGE_<n>" after that.
 // held maps a page number to a promise that the response waits for, so a
-// test can look at the page before that comment page arrives.
-function stubInnertubePages(pages, { endless = false, held = {} } = {}) {
+// test can look at the page before that comment page arrives. Page 0 is the
+// first response, which has the description and the comments token.
+function stubInnertubePages(
+	pages,
+	{
+		endless = false,
+		held = {},
+		description = "",
+		commentsDisabled = false,
+	} = {},
+) {
 	const fetchMock = vi.fn(async (_url, init) => {
 		const body = JSON.parse(init.body);
-		let json = nextResponse();
-		if (body.continuation) {
+		let json = nextResponse(description, commentsDisabled);
+		if (!body.continuation) await held[0];
+		else {
 			const page =
 				body.continuation === "COMMENTS_TOKEN"
 					? 1
@@ -953,6 +974,82 @@ describe("timestamps", () => {
 		expect(timestampsButton().hidden).toBe(true);
 	});
 
+	it("lists the timestamps of the description when no comment has any", async () => {
+		stubInnertubePages([["配信お疲れ様でした"], ["楽しかった"]], {
+			description: SETLIST_DESCRIPTION,
+		});
+
+		loadScript();
+
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		expect(timestampLabels()).toEqual([
+			"02:03 スタート",
+			"05:01 ベストバイ1個目",
+			"42:56 ベストライブの話",
+		]);
+	});
+
+	it("lists the timestamps of the description when comments are disabled", async () => {
+		stubInnertubePages([], {
+			description: SETLIST_DESCRIPTION,
+			commentsDisabled: true,
+		});
+
+		loadScript();
+
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		expect(timestampRows()).toHaveLength(3);
+	});
+
+	it("prefers a setlist on a later page of comments to the description", async () => {
+		let releasePage2;
+		const page2 = new Promise((resolve) => {
+			releasePage2 = resolve;
+		});
+		const fetchMock = stubInnertubePages(
+			[["楽しかった"], ["0:01:00 a\n0:02:00 b\n0:03:00 c"]],
+			{ description: SETLIST_DESCRIPTION, held: { 2: page2 } },
+		);
+		loadScript();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+		expect(timestampsButton().hidden).toBe(true);
+
+		releasePage2();
+
+		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await vi.advanceTimersByTimeAsync(100);
+		expect(timestampLabels()).toEqual(["0:01:00 a", "0:02:00 b", "0:03:00 c"]);
+	});
+
+	it("puts the start time from a comment before the description's timestamps", async () => {
+		stubInnertube(["0:17"], { description: SETLIST_DESCRIPTION });
+
+		loadScript();
+
+		await vi.waitFor(() => expect(timestampRows()).toHaveLength(4));
+		expect(timestampLabels()[0]).toBe("0:17 START");
+	});
+
+	it("does not show the description's timestamps after leaving the video", async () => {
+		let releaseWatchPage;
+		const watchPage = new Promise((resolve) => {
+			releaseWatchPage = resolve;
+		});
+		const fetchMock = stubInnertubePages([], {
+			description: SETLIST_DESCRIPTION,
+			commentsDisabled: true,
+			held: { 0: watchPage },
+		});
+		loadScript();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+		navigate("/");
+		releaseWatchPage();
+
+		await vi.advanceTimersByTimeAsync(100);
+		expect(timestampsButton().hidden).toBe(true);
+	});
+
 	it("finds a setlist on a later page of comments", async () => {
 		const fetchMock = stubInnertubePages([
 			["配信お疲れ様でした"],
@@ -1339,6 +1436,18 @@ describe("auto seek to the start", () => {
 		await vi.waitFor(() =>
 			expect(player.seekTo).toHaveBeenCalledWith(116, true),
 		);
+	});
+
+	it("jumps to a line of the description that says the stream started", async () => {
+		stubInnertube(["楽しかった"], { description: SETLIST_DESCRIPTION });
+		const player = stubPlayingVideo();
+
+		loadScript();
+
+		await vi.waitFor(() =>
+			expect(player.seekTo).toHaveBeenCalledWith(2 * 60 + 3, true),
+		);
+		expect(player.seekTo).toHaveBeenCalledTimes(1);
 	});
 
 	it("jumps to a comment that is only a timestamp", async () => {

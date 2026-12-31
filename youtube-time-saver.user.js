@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Time Saver
 // @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
-// @version      2.2.0
+// @version      2.3.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -471,6 +471,15 @@
 		return null;
 	}
 
+	function findDescription(json) {
+		for (const node of walk(json)) {
+			const text =
+				node.videoSecondaryInfoRenderer?.attributedDescription?.content;
+			if (text) return text;
+		}
+		return "";
+	}
+
 	function commentTexts(json) {
 		const texts = [];
 		for (const node of walk(json)) {
@@ -511,8 +520,9 @@
 
 	// Setlists often list only the songs, so the start time is put in front
 	// unless the setlist already begins at or before it.
-	function pickTimestamps(commentTexts) {
-		const setlist = pickSetlist(commentTexts);
+	function pickTimestamps(commentTexts, description = "") {
+		let setlist = pickSetlist(commentTexts);
+		if (setlist.length === 0) setlist = pickSetlist([description]);
 		const start = pickStart(commentTexts);
 		if (!start) return setlist;
 		if (setlist.some((e) => e.seconds <= start.seconds)) return setlist;
@@ -540,8 +550,8 @@
 
 	// Yields the comment texts page by page so the buttons can show up as soon
 	// as the first page arrives.
-	async function* fetchCommentPages(videoId) {
-		let token = findCommentsToken(await innertubeNext({ videoId }));
+	async function* fetchCommentPages(firstToken) {
+		let token = firstToken;
 		for (let page = 0; token && page < MAX_COMMENT_PAGES; page++) {
 			const json = await innertubeNext({ continuation: token });
 			yield commentTexts(json);
@@ -649,17 +659,25 @@
 		if (!videoId) return;
 
 		try {
+			const watchPage = await innertubeNext({ videoId });
 			const texts = [];
 			let seekDone = false;
-			for await (const pageTexts of fetchCommentPages(videoId)) {
+			const showAndSeekOnce = (entries) => {
+				setTimestamps(entries);
+				if (!seekDone) seekDone = autoSeekToStart(entries);
+			};
+			const commentsToken = findCommentsToken(watchPage);
+			for await (const pageTexts of fetchCommentPages(commentsToken)) {
 				// Stop if another load started, even for the same video after
 				// navigating away and back.
 				if (request !== timestampsRequest) return;
 				texts.push(...pageTexts);
-				const entries = pickTimestamps(texts);
-				setTimestamps(entries);
-				if (!seekDone) seekDone = autoSeekToStart(entries);
+				showAndSeekOnce(pickTimestamps(texts));
 			}
+			if (request !== timestampsRequest) return;
+			// The description waits for the last page, because a later page can
+			// still have a setlist and the jump to the start happens only once.
+			showAndSeekOnce(pickTimestamps(texts, findDescription(watchPage)));
 		} catch (err) {
 			if (request !== timestampsRequest) return;
 			// Forget the video so the next navigation event tries again.

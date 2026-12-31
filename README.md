@@ -33,6 +33,9 @@ The comment with the most timestamps is used.
 Its lines are sorted by time, and a line repeated with the same time and
 title (e.g. in a summary before the full list) is shown once.
 
+When no comment has such a list, the video description is used instead,
+under the same rules.
+
 The earliest comment that is only a timestamp (e.g. `0:17`) is added as
 `0:17 START` at the top of the list, unless the list already has an earlier
 line. The button also appears when there is only such a comment.
