@@ -25,10 +25,6 @@ function activeLabel() {
 	return document.querySelector("button.active")?.textContent;
 }
 
-function defaultLabel() {
-	return document.querySelector("button.default")?.textContent;
-}
-
 function rightClick(el) {
 	const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
 	el.dispatchEvent(e);
@@ -316,7 +312,6 @@ describe("default rate", () => {
 		loadScript();
 
 		expect(activeLabel()).toBe("x3.0");
-		expect(defaultLabel()).toBe("x3.0");
 	});
 
 	it("uses the stored rate for regular videos", () => {
@@ -325,7 +320,6 @@ describe("default rate", () => {
 		loadScript();
 
 		expect(activeLabel()).toBe("x3.5");
-		expect(defaultLabel()).toBe("x3.5");
 	});
 
 	it("falls back to x3.0 when the stored value is not a button rate", () => {
@@ -344,7 +338,15 @@ describe("default rate", () => {
 		expect(e.defaultPrevented).toBe(true);
 		expect(localStorage.getItem(STORAGE_KEY)).toBe("2.5");
 		expect(activeLabel()).toBe("x2.5");
-		expect(defaultLabel()).toBe("x2.5");
+	});
+
+	it("does not underline any speed button", () => {
+		loadScript();
+
+		for (const label of ["x1.0", "x2.5", "x3.0", "x3.5"]) {
+			const { textDecoration } = getComputedStyle(button(label));
+			expect(textDecoration, label).not.toContain("underline");
+		}
 	});
 
 	it("does not change the stored rate on a normal click", () => {
@@ -354,7 +356,6 @@ describe("default rate", () => {
 
 		expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 		expect(activeLabel()).toBe("x2.5");
-		expect(defaultLabel()).toBe("x3.0");
 	});
 });
 

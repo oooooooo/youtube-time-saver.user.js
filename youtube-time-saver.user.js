@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Time Saver
 // @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
-// @version      2.3.0
+// @version      2.3.1
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -105,7 +105,6 @@
       border-color: rgba(255,255,255,0.25);
       font-weight: bold;
     }
-    .${BTN_CLASS}.default { text-decoration: underline; }
     #${CONTAINER_ID} { position: relative; }
     #${TIMESTAMPS_PANEL_ID} {
       position: absolute;
@@ -292,7 +291,6 @@
 		for (const b of document.querySelectorAll(`.${BTN_CLASS}`)) {
 			const r = Number.parseFloat(b.dataset.rate);
 			b.classList.toggle("active", r === rate);
-			b.classList.toggle("default", r === defaultRate);
 		}
 	}
 

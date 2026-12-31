@@ -18,7 +18,7 @@ A video is considered music if it meets **any** of the following criteria:
 ## Default Speed
 
 Right-click a speed button to make its speed the default.
-The default is remembered across visits and its button is underlined.
+The default is remembered across visits.
 
 ## Timestamps
 
