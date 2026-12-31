@@ -155,7 +155,7 @@ function stubInnertubePages(
 				hasNext ? `PAGE_${page + 1}` : null,
 			);
 		}
-		return { ok: true, status: 200, json: async () => json };
+		return okResponse(json);
 	});
 	vi.stubGlobal("fetch", fetchMock);
 	return fetchMock;
@@ -230,6 +230,10 @@ function timestampsButton() {
 	return button("TIMESTAMPS");
 }
 
+function timestampsShown() {
+	return vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+}
+
 function timestampRows() {
 	return [
 		...document.querySelectorAll("#youtube-time-saver-timestamps-panel button"),
@@ -253,7 +257,7 @@ function unhover(el) {
 }
 
 function timestampsPanelOpen() {
-	const panel = document.getElementById("youtube-time-saver-timestamps-panel");
+	const panel = timestampsPanel();
 	return panel != null && !panel.hidden;
 }
 
@@ -628,7 +632,7 @@ describe("timestamps", () => {
 
 		loadScript();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 	});
 
 	it("keeps the TIMESTAMPS button hidden when no comment has timestamps", async () => {
@@ -657,12 +661,12 @@ describe("timestamps", () => {
 	it("lists the timestamped lines of the comment with the most timestamps", async () => {
 		stubInnertube(["00:01:00 a\n00:02:00 b\n00:03:00 c", SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
 		expect(timestampsPanelOpen()).toBe(true);
-		expect(timestampRows().map((r) => r.textContent)).toEqual([
+		expect(timestampLabels()).toEqual([
 			"00:09:18 START",
 			"00:22:32 都落ち / ヨルシカ",
 			"00:28:54 rain stops, good-bye / におP",
@@ -673,7 +677,7 @@ describe("timestamps", () => {
 	it("puts the time in its own element so it can be shown faintly", async () => {
 		stubInnertube([SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		const row = timestampRows()[1];
@@ -702,7 +706,7 @@ describe("timestamps", () => {
 		].join("\r\n");
 		stubInnertube([news, talk]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		expect(timestampLabels()).toEqual([
@@ -726,7 +730,7 @@ describe("timestamps", () => {
 			].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		expect(timestampLabels()).toEqual([
@@ -747,11 +751,11 @@ describe("timestamps", () => {
 			].join("\r\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
-		expect(timestampRows().map((r) => r.textContent)).toEqual([
+		expect(timestampLabels()).toEqual([
 			"0:10:21 Happy Halloween / Junky",
 			"0:17:27 モニタリング / DECO*27",
 			"1:35:22 蜜月アン・ドゥ・トロワ / DATEKEN",
@@ -775,7 +779,7 @@ describe("timestamps", () => {
 			].join("\r\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
@@ -791,7 +795,7 @@ describe("timestamps", () => {
 			["1:00", "Song A", "2:00", "Song B", "3:00", "Song C"].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
@@ -807,7 +811,7 @@ describe("timestamps", () => {
 			["1:00 abc", "x", "2:00 abcd", "y", "3:00 夜に駆ける", "z"].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
@@ -831,7 +835,7 @@ describe("timestamps", () => {
 			].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
@@ -852,7 +856,7 @@ describe("timestamps", () => {
 			].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
@@ -880,7 +884,7 @@ describe("timestamps", () => {
 			].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
@@ -905,11 +909,11 @@ describe("timestamps", () => {
 			].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 
-		expect(timestampRows().map((r) => r.textContent)).toEqual([
+		expect(timestampLabels()).toEqual([
 			"0:05:00 開始",
 			"0:10:00 Song A / Artist",
 			"0:20:00 Song B / Artist",
@@ -936,7 +940,7 @@ describe("timestamps", () => {
 	it("has no START button", async () => {
 		stubInnertube([SETLIST_COMMENT, "5:00"]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		expect(button("START")).toBeUndefined();
 	});
@@ -945,7 +949,7 @@ describe("timestamps", () => {
 		stubInnertube(["配信お疲れ様でした", " 0:17 \n", "0:00"]);
 		const player = stubPlayer();
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		expect(timestampLabels()).toEqual(["0:17 START"]);
@@ -964,7 +968,7 @@ describe("timestamps", () => {
 			"5:00",
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		expect(timestampLabels()).toEqual([
@@ -978,7 +982,7 @@ describe("timestamps", () => {
 	it("does not add START when the setlist already starts earlier", async () => {
 		stubInnertube([SETLIST_COMMENT, "10:00"]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		expect(timestampLabels()[0]).toBe("00:09:18 START");
@@ -1002,7 +1006,7 @@ describe("timestamps", () => {
 
 		loadScript();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		expect(timestampLabels()).toEqual([
 			"02:03 スタート",
 			"05:01 ベストバイ1個目",
@@ -1018,15 +1022,12 @@ describe("timestamps", () => {
 
 		loadScript();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		expect(timestampRows()).toHaveLength(3);
 	});
 
 	it("prefers a setlist on a later page of comments to the description", async () => {
-		let releasePage2;
-		const page2 = new Promise((resolve) => {
-			releasePage2 = resolve;
-		});
+		const { promise: page2, resolve: releasePage2 } = Promise.withResolvers();
 		const fetchMock = stubInnertubePages(
 			[["楽しかった"], ["0:01:00 a\n0:02:00 b\n0:03:00 c"]],
 			{ description: SETLIST_DESCRIPTION, held: { 2: page2 } },
@@ -1037,7 +1038,7 @@ describe("timestamps", () => {
 
 		releasePage2();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		await vi.advanceTimersByTimeAsync(100);
 		expect(timestampLabels()).toEqual(["0:01:00 a", "0:02:00 b", "0:03:00 c"]);
 	});
@@ -1052,10 +1053,8 @@ describe("timestamps", () => {
 	});
 
 	it("does not show the description's timestamps after leaving the video", async () => {
-		let releaseWatchPage;
-		const watchPage = new Promise((resolve) => {
-			releaseWatchPage = resolve;
-		});
+		const { promise: watchPage, resolve: releaseWatchPage } =
+			Promise.withResolvers();
 		const fetchMock = stubInnertubePages([], {
 			description: SETLIST_DESCRIPTION,
 			commentsDisabled: true,
@@ -1080,7 +1079,7 @@ describe("timestamps", () => {
 
 		loadScript();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		expect(requestedTokens(fetchMock)).toEqual([
 			"COMMENTS_TOKEN",
 			"PAGE_2",
@@ -1095,20 +1094,17 @@ describe("timestamps", () => {
 
 		loadScript();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 	});
 
 	it("updates the open list when a later page has a longer setlist", async () => {
-		let releasePage2;
-		const page2 = new Promise((resolve) => {
-			releasePage2 = resolve;
-		});
+		const { promise: page2, resolve: releasePage2 } = Promise.withResolvers();
 		stubInnertubePages(
 			[["0:01:00 a\n0:02:00 b\n0:03:00 c"], [SETLIST_COMMENT]],
 			{ held: { 2: page2 } },
 		);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 		expect(timestampRows()).toHaveLength(3);
 
@@ -1138,7 +1134,7 @@ describe("timestamps", () => {
 		stubInnertube([SETLIST_COMMENT]);
 		const player = stubPlayer();
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		timestampRows()[1].click();
@@ -1150,7 +1146,7 @@ describe("timestamps", () => {
 	it("closes the list on a click outside it", async () => {
 		stubInnertube([SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		timestampsButton().click();
 		document.body.click();
@@ -1160,7 +1156,7 @@ describe("timestamps", () => {
 	it("keeps the list open on a click on the TIMESTAMPS button", async () => {
 		stubInnertube([SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		// A tap on a touch screen opens the list without a hover.
 		timestampsButton().click();
@@ -1172,7 +1168,7 @@ describe("timestamps", () => {
 	it("opens the list when the pointer is over the TIMESTAMPS button", async () => {
 		stubInnertube([SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		hover(timestampsButton());
 
@@ -1182,7 +1178,7 @@ describe("timestamps", () => {
 	it("closes the list shortly after the pointer leaves the TIMESTAMPS button", async () => {
 		stubInnertube([SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		hover(timestampsButton());
 
 		unhover(timestampsButton());
@@ -1195,7 +1191,7 @@ describe("timestamps", () => {
 	it("keeps the list open while the pointer moves from the button to the list", async () => {
 		stubInnertube([SETLIST_COMMENT]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		hover(timestampsButton());
 
 		unhover(timestampsButton());
@@ -1230,7 +1226,7 @@ describe("timestamps", () => {
 			].join("\n"),
 		]);
 		loadScript();
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		timestampsButton().click();
 
 		expect(timestampLabels()).toEqual([
@@ -1273,15 +1269,13 @@ describe("timestamps", () => {
 
 		loadScript();
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		expect(requestedTokens(fetchMock)).toEqual(["COMMENTS_TOKEN", "PAGE_2"]);
 	});
 
 	it("ignores an older request for the same video after navigating back", async () => {
-		let releaseFirst;
-		const firstHeld = new Promise((resolve) => {
-			releaseFirst = resolve;
-		});
+		const { promise: firstHeld, resolve: releaseFirst } =
+			Promise.withResolvers();
 		let commentRequests = 0;
 		vi.stubGlobal(
 			"fetch",
@@ -1301,7 +1295,7 @@ describe("timestamps", () => {
 		loadScript();
 		navigate("/watch?v=def");
 		navigate("/watch?v=abc");
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 
 		releaseFirst();
 		await vi.advanceTimersByTimeAsync(100);
@@ -1329,7 +1323,7 @@ describe("timestamps", () => {
 		fail = false;
 		window.dispatchEvent(new Event("yt-navigate-finish"));
 
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 	});
 
 	it("creates the buttons when the logo appears later", async () => {
@@ -1564,7 +1558,7 @@ describe("next timestamp", () => {
 		loadScript();
 
 		expect(button("NEXT").hidden).toBe(true);
-		await vi.waitFor(() => expect(timestampsButton().hidden).toBe(false));
+		await timestampsShown();
 		expect(button("NEXT").hidden).toBe(false);
 	});
 

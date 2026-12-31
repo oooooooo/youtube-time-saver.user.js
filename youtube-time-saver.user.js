@@ -13,10 +13,12 @@
 // ==/UserScript==
 
 (() => {
-	const KEYWORDS = ["カラオケ", "karaoke", "歌枠", "歌ってみた"];
-	const MV_RE = /【\s*MV\s*】|\(\s*MV\s*\)|「\s*MV\s*」|\bMV\b/i;
-	// Only spaces may come between: "3D.*LIVE" also matches "3Dコラボ #hololive".
-	const CONCERT_RE = /[23]D\s*(LIVE|ライブ)/i;
+	const MUSIC_TITLE_PATTERNS = [
+		/カラオケ|karaoke|歌枠|歌ってみた/i,
+		/\bMV\b/i,
+		// Only spaces may come between: "3D.*LIVE" also matches "3Dコラボ #hololive".
+		/[23]D\s*(LIVE|ライブ)/i,
+	];
 
 	const MAX_SLOW_DURATION_SEC = 6 * 60;
 	const RATE_SLOW = 1.0;
@@ -77,7 +79,6 @@
 	let autoPending = false;
 	let autoTimer = null;
 	let lastVideoId = null;
-	let observer = null;
 	let timestampsVideoId = null;
 	let timestampsRequest = 0;
 	let timestampEntries = [];
@@ -89,6 +90,7 @@
       gap: 6px;
       align-items: center;
       margin-left: 10px;
+      position: relative;
     }
     .${BTN_CLASS} {
       font-family: "Roboto", Arial, sans-serif;
@@ -107,7 +109,6 @@
       border-color: rgba(255,255,255,0.25);
       font-weight: bold;
     }
-    #${CONTAINER_ID} { position: relative; }
     #${TIMESTAMPS_PANEL_ID} {
       position: absolute;
       top: calc(100% + 6px);
@@ -208,9 +209,9 @@
 		if (v?.duration > 0) return v.duration;
 
 		const ui = parseDuration(
-			document.querySelector(".ytp-time-duration")?.textContent ?? "",
+			document.querySelector(".ytp-time-duration")?.textContent,
 		);
-		return ui != null && ui > 0 ? ui : null;
+		return ui > 0 ? ui : null;
 	}
 
 	const TITLE_SELECTORS = [
@@ -232,10 +233,7 @@
 	}
 
 	function isMusicTitle(title) {
-		if (!title) return false;
-		const lower = title.toLowerCase();
-		if (KEYWORDS.some((k) => lower.includes(k.toLowerCase()))) return true;
-		return MV_RE.test(title) || CONCERT_RE.test(title);
+		return MUSIC_TITLE_PATTERNS.some((pattern) => pattern.test(title));
 	}
 
 	function getVideoId() {
@@ -245,8 +243,6 @@
 
 	// info comes from the player API; without it, fall back to the page.
 	function computeAutoRate(info) {
-		if (isShorts()) return defaultRate;
-
 		const title = info ? info.title : getWatchTitle();
 		const sec = info?.duration ?? durationSecondsTrusted();
 
@@ -265,11 +261,16 @@
 		}
 		if (manualOverride) return;
 
-		const info = isShorts() ? null : loadedVideoInfo();
+		if (isShorts()) {
+			autoPending = false;
+			setPlaybackRate(defaultRate, false);
+			return;
+		}
+
+		const info = loadedVideoInfo();
 		// Wait until the player reports this video and its duration. If the
 		// player API never does, the page title is used after the retries.
-		const ready = isShorts() || info?.duration != null;
-		if (!ready && retryCount < AUTO_RETRY_COUNT) {
+		if (info?.duration == null && retryCount < AUTO_RETRY_COUNT) {
 			autoTimer = setTimeout(
 				() => autoSetSpeed(retryCount + 1),
 				AUTO_RETRY_INTERVAL_MS,
@@ -317,10 +318,16 @@
 		const container = document.createElement("div");
 		container.id = CONTAINER_ID;
 
-		function mk(label, rate) {
+		function addButton(label) {
 			const b = document.createElement("button");
 			b.className = BTN_CLASS;
 			b.textContent = label;
+			container.appendChild(b);
+			return b;
+		}
+
+		for (const rate of BUTTON_RATES) {
+			const b = addButton(`x${rate.toFixed(1)}`);
 			b.dataset.rate = String(rate);
 			b.onclick = () => setPlaybackRate(rate);
 			b.oncontextmenu = (e) => {
@@ -328,24 +335,14 @@
 				saveDefaultRate(rate);
 				setPlaybackRate(rate);
 			};
-			return b;
 		}
 
-		for (const rate of BUTTON_RATES) {
-			container.appendChild(mk(`x${rate.toFixed(1)}`, rate));
-		}
-
-		const timestampsBtn = document.createElement("button");
+		const timestampsBtn = addButton("TIMESTAMPS");
 		timestampsBtn.id = TIMESTAMPS_BTN_ID;
-		timestampsBtn.className = BTN_CLASS;
-		timestampsBtn.textContent = "TIMESTAMPS";
 		timestampsBtn.hidden = true;
-		container.appendChild(timestampsBtn);
 
-		const nextBtn = document.createElement("button");
+		const nextBtn = addButton("NEXT");
 		nextBtn.id = NEXT_BTN_ID;
-		nextBtn.className = BTN_CLASS;
-		nextBtn.textContent = "NEXT";
 		nextBtn.hidden = true;
 		nextBtn.onclick = seekToNextTimestamp;
 		// The next line depends on the current position, so the tooltip is
@@ -356,7 +353,6 @@
 				? [next.time, next.title].filter(Boolean).join(" ")
 				: "";
 		});
-		container.appendChild(nextBtn);
 
 		const panel = document.createElement("div");
 		panel.id = TIMESTAMPS_PANEL_ID;
@@ -460,13 +456,19 @@
 		for (const child of Object.values(node)) yield* walk(child);
 	}
 
+	function firstToken(root) {
+		for (const node of walk(root)) {
+			const token = node.continuationCommand?.token;
+			if (token) return token;
+		}
+		return null;
+	}
+
 	function findCommentsToken(json) {
 		for (const node of walk(json)) {
 			if (node.sectionIdentifier !== "comment-item-section") continue;
-			for (const inner of walk(node)) {
-				const token = inner.continuationCommand?.token;
-				if (token) return token;
-			}
+			const token = firstToken(node);
+			if (token) return token;
 		}
 		return null;
 	}
@@ -538,25 +540,29 @@
 				for (const item of action?.continuationItems ?? []) {
 					const [kind] = Object.keys(item);
 					if (!kind?.startsWith("continuationItem")) continue;
-					for (const node of walk(item)) {
-						const token = node.continuationCommand?.token;
-						if (token) return token;
-					}
+					const token = firstToken(item);
+					if (token) return token;
 				}
 			}
 		}
 		return null;
 	}
 
-	// Yields the comment texts page by page so the buttons can show up as soon
-	// as the first page arrives.
-	async function* fetchCommentPages(firstToken) {
-		let token = firstToken;
+	// Yields the list page by page so the buttons can show up as soon as the
+	// first page arrives.
+	async function* fetchTimestamps(videoId) {
+		const watchPage = await innertubeNext({ videoId });
+		const texts = [];
+		let token = findCommentsToken(watchPage);
 		for (let page = 0; token && page < MAX_COMMENT_PAGES; page++) {
 			const json = await innertubeNext({ continuation: token });
-			yield commentTexts(json);
+			texts.push(...commentTexts(json));
+			yield pickTimestamps(texts);
 			token = findNextPageToken(json);
 		}
+		// The description waits for the last page, because a later page can
+		// still have a setlist and the jump to the start happens only once.
+		yield pickTimestamps(texts, findDescription(watchPage));
 	}
 
 	function reportProblem(title, err) {
@@ -579,23 +585,15 @@
 			player.seekTo(seconds, true);
 			return;
 		}
-		const v = document.querySelector("ytd-player video.video-stream, video");
+		const v = document.querySelector("video");
 		if (v) v.currentTime = seconds;
-	}
-
-	function streamStart(entries) {
-		let start = null;
-		for (const entry of entries) {
-			if (!START_TITLE_RE.test(entry.title)) continue;
-			if (start == null || entry.seconds < start.seconds) start = entry;
-		}
-		return start;
 	}
 
 	// Jumps once per load. It stays put when the URL asks for a position
 	// (&t=) or the video is already past the start, e.g. when resuming.
+	// The entries are sorted by time, so the first match is the earliest.
 	function autoSeekToStart(entries) {
-		const start = streamStart(entries);
+		const start = entries.find((entry) => START_TITLE_RE.test(entry.title));
 		if (!start) return false;
 		if (new URLSearchParams(location.search).has("t")) return true;
 		const video = mainVideo();
@@ -659,25 +657,14 @@
 		if (!videoId) return;
 
 		try {
-			const watchPage = await innertubeNext({ videoId });
-			const texts = [];
 			let seekDone = false;
-			const showAndSeekOnce = (entries) => {
-				setTimestamps(entries);
-				if (!seekDone) seekDone = autoSeekToStart(entries);
-			};
-			const commentsToken = findCommentsToken(watchPage);
-			for await (const pageTexts of fetchCommentPages(commentsToken)) {
+			for await (const entries of fetchTimestamps(videoId)) {
 				// Stop if another load started, even for the same video after
 				// navigating away and back.
 				if (request !== timestampsRequest) return;
-				texts.push(...pageTexts);
-				showAndSeekOnce(pickTimestamps(texts));
+				setTimestamps(entries);
+				if (!seekDone) seekDone = autoSeekToStart(entries);
 			}
-			if (request !== timestampsRequest) return;
-			// The description waits for the last page, because a later page can
-			// still have a setlist and the jump to the start happens only once.
-			showAndSeekOnce(pickTimestamps(texts, findDescription(watchPage)));
 		} catch (err) {
 			if (request !== timestampsRequest) return;
 			// Forget the video so the next navigation event tries again.
@@ -713,8 +700,7 @@
 	}
 
 	function observePage() {
-		if (observer) return;
-		observer = new MutationObserver((mutations) => {
+		const observer = new MutationObserver((mutations) => {
 			for (const m of mutations) {
 				for (const node of m.addedNodes) {
 					if (node.nodeName === "VIDEO") hookVideo(node);
@@ -724,7 +710,7 @@
 				}
 			}
 			// The masthead can be rendered, or re-rendered, after init.
-			if (!document.getElementById(CONTAINER_ID)) createButtons();
+			createButtons();
 		});
 		observer.observe(document.documentElement, {
 			childList: true,
