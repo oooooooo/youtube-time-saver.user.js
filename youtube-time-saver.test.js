@@ -389,6 +389,26 @@ describe("playback", () => {
 		expect(video.playbackRate).toBe(1);
 	});
 
+	it.each([
+		["【3D LIVE】Merry Go Home【#ホロ0期生ライブ2026】", 1],
+		["【3DLIVE】Rise In Motion【轟はじめ】", 1],
+		["【2D Live】Song Night", 1],
+		["【#FG3Dライブ】MAKE IT, BREAK IT", 1],
+		["【雑談】音質バカ悪いけど雑談してみよっか【雪花ラミィ/ホロライブ】", 3],
+		["【 3Dコラボ 】最恐ホラゲーに挑戦！！【#hololiveDEV_IS】", 3],
+		["🔴 LIVE Solo Queue Predator Ranked Grind", 3],
+	])("plays %s at %d.0x", (title, rate) => {
+		const { video } = stubWatchPlayer({
+			videoId: "abc",
+			title,
+			duration: 3600,
+		});
+
+		loadScript();
+
+		expect(video.playbackRate).toBe(rate);
+	});
+
 	it("treats videos of 6 minutes or less as music", () => {
 		const { player, video } = stubWatchPlayer({
 			videoId: "abc",

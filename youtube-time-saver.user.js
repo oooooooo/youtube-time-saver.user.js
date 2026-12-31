@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Time Saver
 // @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
-// @version      2.3.1
+// @version      2.4.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -15,6 +15,8 @@
 (() => {
 	const KEYWORDS = ["カラオケ", "karaoke", "歌枠", "歌ってみた"];
 	const MV_RE = /【\s*MV\s*】|\(\s*MV\s*\)|「\s*MV\s*」|\bMV\b/i;
+	// Only spaces may come between: "3D.*LIVE" also matches "3Dコラボ #hololive".
+	const CONCERT_RE = /[23]D\s*(LIVE|ライブ)/i;
 
 	const MAX_SLOW_DURATION_SEC = 6 * 60;
 	const RATE_SLOW = 1.0;
@@ -233,7 +235,7 @@
 		if (!title) return false;
 		const lower = title.toLowerCase();
 		if (KEYWORDS.some((k) => lower.includes(k.toLowerCase()))) return true;
-		return MV_RE.test(title);
+		return MV_RE.test(title) || CONCERT_RE.test(title);
 	}
 
 	function getVideoId() {

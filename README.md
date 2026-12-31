@@ -11,6 +11,7 @@ A video is considered music if it meets **any** of the following criteria:
    - カラオケ / karaoke
    - 歌ってみた
    - 歌枠
+   - 3D LIVE / 3Dライブ / 2D LIVE / 2Dライブ
 
 2. **Duration is 6 minutes or less**
    - Exception: YouTube Shorts are always played at the default speed
