@@ -22,35 +22,9 @@ The default is remembered across visits.
 
 ## Timestamps
 
-When one of the top 100 or so comments has three or more lines with a
-timestamp, a `TIMESTAMPS` button appears.
-The timestamp can be at the start of the line (`00:22:32 Song / Artist`)
-or in a tab-separated column (`1  Song  Artist  0:10:21`).
-Lines at `0:00` are ignored because they usually mark the waiting screen.
-Lines with a date (`5/20(水) 18:00`, `2026/6/11`, `6月17日`) are ignored
-because their times are clock times, such as in pasted news headlines.
-The comment with the most timestamps is used.
-Its lines are sorted by time, and a line repeated with the same time and
-title (e.g. in a summary before the full list) is shown once.
-
-When no comment has such a list, the video description is used instead,
-under the same rules.
-
-The earliest comment that is only a timestamp (e.g. `0:17`) is added as
-`0:17 START` at the top of the list, unless the list already has an earlier
-line. The button also appears when there is only such a comment.
-
-A `NEXT` button next to it jumps to the first line after the current
-position: at `1:10` in a list with `0:45`, `2:02` and `3:30`, it jumps to
-`2:02`. Hovering over it shows that line (`2:02 Song B`) as a tooltip.
-At the last line it does nothing.
-
-When the list has a start line (a title with `START`, `開始`, `スタート` or
-`声入り`), the video jumps there automatically once, unless the URL has a start
-position (`&t=`) or the video is already past it.
-
-The comments are fetched from YouTube's internal API,
-so this feature may stop working if YouTube changes it.
+![A list of timestamps in a comment or the description becomes a TIMESTAMPS
+list. The video jumps to the START line automatically, clicking a line jumps
+to it, and NEXT jumps to the next line.](docs/timestamps.png)
 
 ## Installation
 
