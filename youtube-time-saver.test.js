@@ -1613,3 +1613,419 @@ describe("next timestamp", () => {
 		expect(player.seekTo).not.toHaveBeenCalled();
 	});
 });
+
+describe("auto next", () => {
+	const LIST = ["1:40 Song A", "10:00 Song B", "20:00 Song C"].join("\n");
+	const KARAOKE_TITLE = "【歌枠】Singing tonight";
+
+	beforeEach(() => {
+		history.replaceState(null, "", "/watch?v=abc&t=1");
+	});
+
+	afterEach(() => {
+		delete HTMLMediaElement.prototype.captureStream;
+	});
+
+	// A stand-in for the browser's audio capture. A song sounds all the time;
+	// talk has a gap after every word. Like a real context, one that is
+	// suspended starts only after the user has touched the page. When the video
+	// loads another source, an earlier capture goes silent but its track stays
+	// "live"; when the video ends, the track ends, as measured in Chrome 156.
+	function stubSound() {
+		const sound = {
+			now: "song",
+			contextState: "running",
+			touched: false,
+			hasTrack: true,
+		};
+		HTMLMediaElement.prototype.captureStream = function () {
+			const source = this.currentSrc;
+			const track = {
+				readyState: "live",
+				silent: () =>
+					track.readyState === "ended" || this.currentSrc !== source,
+			};
+			this.addEventListener("ended", () => {
+				track.readyState = "ended";
+			});
+			return { getAudioTracks: () => (sound.hasTrack ? [track] : []) };
+		};
+		class FakeAudioContext {
+			constructor({ sampleRate }) {
+				this.sampleRate = sampleRate;
+			}
+			get state() {
+				return sound.contextState;
+			}
+			async resume() {
+				if (sound.touched) sound.contextState = "running";
+			}
+			createAnalyser() {
+				const wordLength = this.sampleRate * 0.2;
+				return {
+					getFloatTimeDomainData(samples) {
+						const cutOff = !this.track || this.track.silent();
+						for (let i = 0; i < samples.length; i++) {
+							const inGap = Math.floor(i / wordLength) % 2 === 1;
+							const silent = cutOff || (sound.now === "talk" && inGap);
+							samples[i] = silent ? 0 : 0.5;
+						}
+					},
+				};
+			}
+			createMediaStreamSource(stream) {
+				if (stream.getAudioTracks().length === 0)
+					throw new DOMException("No audio track", "InvalidStateError");
+				return {
+					disconnect() {},
+					connect(analyser) {
+						analyser.track = stream.getAudioTracks()[0];
+					},
+				};
+			}
+		}
+		vi.stubGlobal("AudioContext", FakeAudioContext);
+		return sound;
+	}
+
+	function stubStreamAt(currentTime, title = KARAOKE_TITLE) {
+		const { player, video } = stubWatchPlayer({
+			videoId: "abc",
+			title,
+			duration: 7200,
+		});
+		const state = { currentTime, readyState: 4, currentSrc: "blob:first" };
+		for (const [name, value] of Object.entries(state))
+			Object.defineProperty(video, name, {
+				value,
+				configurable: true,
+				writable: true,
+			});
+		player.seekTo.mockImplementation((seconds) => {
+			video.currentTime = seconds;
+			video.dispatchEvent(new Event("seeking"));
+		});
+		return { player, video };
+	}
+
+	async function start(comment = LIST) {
+		stubInnertube([comment]);
+		loadScript();
+		await timestampsShown();
+	}
+
+	function play(seconds) {
+		return vi.advanceTimersByTimeAsync(seconds * 1000);
+	}
+
+	function autoIsOn() {
+		return button("AUTO").classList.contains("active");
+	}
+
+	it("jumps to the next song when a song ends and talk begins", async () => {
+		const sound = stubSound();
+		const { player } = stubStreamAt(300);
+		await start();
+
+		await play(60);
+		expect(player.seekTo).not.toHaveBeenCalled();
+		sound.now = "talk";
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledTimes(1);
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it.each([
+		[KARAOKE_TITLE, true],
+		["Talk", false],
+	])("starts with AUTO on only for a karaoke stream: %s", async (title, on) => {
+		const sound = stubSound();
+		const { player } = stubStreamAt(300, title);
+		await start();
+		sound.now = "talk";
+		await play(20);
+
+		expect(button("AUTO").hidden).toBe(false);
+		expect(autoIsOn()).toBe(on);
+		expect(player.seekTo).toHaveBeenCalledTimes(on ? 1 : 0);
+	});
+
+	it("turns AUTO off and on with a click", async () => {
+		const sound = stubSound();
+		const { player } = stubStreamAt(300);
+		await start();
+
+		button("AUTO").click();
+		expect(autoIsOn()).toBe(false);
+		sound.now = "talk";
+		await play(20);
+		expect(player.seekTo).not.toHaveBeenCalled();
+
+		button("AUTO").click();
+		expect(autoIsOn()).toBe(true);
+		await play(20);
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it("follows the title again on the next video", async () => {
+		stubSound();
+		stubStreamAt(300);
+		await start();
+		button("AUTO").click();
+		expect(autoIsOn()).toBe(false);
+
+		stubWatchPlayer({ videoId: "def", title: KARAOKE_TITLE, duration: 7200 });
+		navigate("/watch?v=def&t=1");
+		await play(1);
+
+		expect(autoIsOn()).toBe(true);
+	});
+
+	it("keeps AUTO lit when a speed button is clicked", async () => {
+		stubSound();
+		stubStreamAt(300);
+		await start();
+
+		button("x2.5").click();
+
+		expect(autoIsOn()).toBe(true);
+	});
+
+	it("lets the talk in the first 30 seconds after a line play", async () => {
+		const sound = stubSound();
+		sound.now = "talk";
+		const { player, video } = stubStreamAt(129);
+		await start();
+
+		await play(20);
+		expect(player.seekTo).not.toHaveBeenCalled();
+
+		video.currentTime = 131;
+		await play(2);
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it.each([["0:10 START"], ["0:10 START\n0:10 声入り"]])(
+		"does not skip the talk between the stream start and the first song: %j",
+		async (startLines) => {
+			const sound = stubSound();
+			sound.now = "talk";
+			const { player } = stubStreamAt(90);
+			await start(`${startLines}\n${LIST}`);
+
+			await play(20);
+
+			expect(player.seekTo).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		["paused", (video) => setPaused(video, true)],
+		["buffering", (video) => (video.readyState = 2)],
+		[
+			"showing an ad",
+			(video) => video.parentElement.classList.add("ad-showing"),
+		],
+	])("does not jump while the video is %s", async (_name, interrupt) => {
+		const sound = stubSound();
+		const { player, video } = stubStreamAt(300);
+		await start();
+		interrupt(video);
+		sound.now = "talk";
+
+		await play(30);
+
+		expect(player.seekTo).not.toHaveBeenCalled();
+	});
+
+	it("listens afresh after the user moves to another position", async () => {
+		const sound = stubSound();
+		const { player, video } = stubStreamAt(120);
+		await start();
+		sound.now = "talk";
+		await play(20);
+
+		video.currentTime = 800;
+		video.dispatchEvent(new Event("seeking"));
+		sound.now = "song";
+		await play(30);
+
+		expect(player.seekTo).not.toHaveBeenCalled();
+	});
+
+	it("starts listening once the browser allows sound after a click", async () => {
+		const sound = stubSound();
+		sound.contextState = "suspended";
+		const { player } = stubStreamAt(300);
+		await start();
+		sound.now = "talk";
+		await play(20);
+		expect(player.seekTo).not.toHaveBeenCalled();
+
+		sound.touched = true;
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it("keeps listening after the video loads another source", async () => {
+		const sound = stubSound();
+		const { player, video } = stubStreamAt(300);
+		await start();
+		await play(5);
+
+		video.currentSrc = "blob:second";
+		await play(20);
+		expect(player.seekTo).not.toHaveBeenCalled();
+		sound.now = "talk";
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it("hides AUTO in a browser that cannot capture the sound", async () => {
+		stubStreamAt(300);
+
+		await start();
+		await play(20);
+
+		expect(button("NEXT").hidden).toBe(false);
+		expect(button("AUTO").hidden).toBe(true);
+	});
+
+	it("keeps listening when the video is played again after its end", async () => {
+		const sound = stubSound();
+		const { player, video } = stubStreamAt(300);
+		await start();
+		await play(5);
+
+		video.dispatchEvent(new Event("ended"));
+		await play(20);
+		expect(player.seekTo).not.toHaveBeenCalled();
+		sound.now = "talk";
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it("waits for a video whose sound has not arrived yet", async () => {
+		const sound = stubSound();
+		sound.hasTrack = false;
+		const { player } = stubStreamAt(300);
+		await start();
+		await play(5);
+
+		sound.hasTrack = true;
+		sound.now = "talk";
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it.each([
+		"選曲理由",
+		"トーク②",
+		"雑談パート",
+		"└曲終了",
+		"歌い終えて",
+		"告知",
+		"宣伝タイム",
+	])("skips talk soon after a line that says it is talk: %s", async (title) => {
+		const sound = stubSound();
+		sound.now = "talk";
+		const { player } = stubStreamAt(301);
+		await start(`${LIST}\n5:00 ${title}`);
+
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it("jumps over a talk line to the next song", async () => {
+		const sound = stubSound();
+		sound.now = "talk";
+		const { player } = stubStreamAt(290);
+		await start(`${LIST}\n5:00 選曲理由\n7:00 雑談`);
+
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledTimes(1);
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	// Shortened from a real comment.
+	const SONGS_THEN_TALK = [
+		"SET LIST",
+		"00:05:03 M01. ユキトキ / やなぎなぎ",
+		"00:11:30 M02. 世界は恋に落ちている / CHiCO with HoneyWorks",
+		"00:19:04 M03. ブルーバード / いきものがかり",
+		"",
+		"✨曲間トークとか✨",
+		"00:09:31 01. 今日の背景にもピッタリの1曲（ユキトキ）",
+		"00:16:42 02. 🛼「バカは助かるじゃないですか」",
+	].join("\n");
+
+	it("does not take the lines under a talk heading for songs", async () => {
+		const sound = stubSound();
+		sound.now = "talk";
+		const { player } = stubStreamAt(9 * 60 + 33);
+		await start(SONGS_THEN_TALK);
+
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledTimes(1);
+		expect(player.seekTo).toHaveBeenCalledWith(11 * 60 + 30, true);
+	});
+
+	it("does not take praise for the talk above a setlist for a heading", async () => {
+		const sound = stubSound();
+		sound.now = "talk";
+		const { player } = stubStreamAt(110);
+		await start(`歌もトークも最高！\n${LIST}`);
+
+		await play(20);
+
+		expect(player.seekTo).not.toHaveBeenCalled();
+	});
+
+	it("takes lines without an artist for talk when songs are listed with one", async () => {
+		const sound = stubSound();
+		sound.now = "talk";
+		const { player } = stubStreamAt(301);
+		await start(
+			[
+				"1:40 Song A / Artist",
+				"5:00 家はちいかわとポケモンで埋まってる",
+				"7:00 くしゃみ",
+				"10:00 Song B / Artist",
+				"20:00 Song C / Artist",
+			].join("\n"),
+		);
+
+		await play(20);
+
+		expect(player.seekTo).toHaveBeenCalledTimes(1);
+		expect(player.seekTo).toHaveBeenCalledWith(600, true);
+	});
+
+	it.each(["M08. ポピー the クラウン", "06. ignited", "6, 不可思議のカルテ"])(
+		"takes a numbered line without an artist for a song: %s",
+		async (title) => {
+			const sound = stubSound();
+			sound.now = "talk";
+			const { player } = stubStreamAt(290);
+			await start(
+				[
+					"1:40 M01. Song A / Artist",
+					`10:00 ${title}`,
+					"20:00 M09. Song C / Artist",
+				].join("\n"),
+			);
+
+			await play(20);
+
+			expect(player.seekTo).toHaveBeenCalledWith(600, true);
+		},
+	);
+});

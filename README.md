@@ -27,6 +27,23 @@ The default is remembered across visits.
 list. The video jumps to the START line automatically, clicking a line jumps
 to it, and NEXT jumps to the next line.](docs/timestamps.png)
 
+## Auto Next
+
+In a karaoke stream (歌枠) with timestamps, the video jumps to the next song
+when a song ends and talk begins. These lines count as talk, not as songs:
+
+- Lines that say so, such as 雑談 or 選曲理由
+- Lines under a heading such as 曲間トーク
+- Lines without an artist, when songs are written as "Song / Artist".
+  Numbered lines, such as "M08. Song", still count as songs
+
+AUTO turns this on or off for the current video. It starts on when the title
+contains 歌枠, and off otherwise.
+
+The end of a song is guessed from the sound, so a jump can come early, late or
+not at all. AUTO is tested only in Chrome, and hidden in browsers that cannot
+capture a video's sound, such as Safari.
+
 ## Installation
 
 Install

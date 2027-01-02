@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Time Saver
 // @namespace    https://github.com/oooooooo/youtube-time-saver.user.js
-// @version      2.4.0
+// @version      2.5.0
 // @description  Speeds up videos except for music. You can also adjust the speed manually.
 // @author       ooooooooo
 // @match        https://www.youtube.com/*
@@ -20,6 +20,7 @@
 		/[23]D\s*(LIVE|ライブ)/i,
 	];
 
+	const KARAOKE_STREAM_TITLE = "歌枠";
 	const MAX_SLOW_DURATION_SEC = 6 * 60;
 	const RATE_SLOW = 1.0;
 	const RATE_MID = 2.5;
@@ -35,6 +36,7 @@
 	const TIMESTAMPS_BTN_ID = "youtube-time-saver-timestamps-btn";
 	const TIMESTAMPS_PANEL_ID = "youtube-time-saver-timestamps-panel";
 	const NEXT_BTN_ID = "youtube-time-saver-next-btn";
+	const AUTO_NEXT_BTN_ID = "youtube-time-saver-auto-next-btn";
 	// Right after NEXT jumps to a line, the video is at that line's time or a
 	// little past it, so a line this close is the current one, not the next.
 	const NEXT_MIN_GAP_SEC = 1;
@@ -64,6 +66,29 @@
 	// Lines such as "00:09:18 START", "00:01:05 配信開始" or "1:56 声入り" (the
 	// streamer's voice comes in) mark the start.
 	const START_TITLE_RE = /start|開始|スタート|声入り/i;
+	// Setlists that write songs as "Song / Artist" do so for nearly every song,
+	// so their other lines are talk. Talk can outnumber the songs.
+	const MIN_ARTIST_SHARE = 1 / 3;
+	const NUMBERED_RE = /^M?\d{1,3}[.),]/;
+	const TALK_HEADING_RE = /トーク|雑談/;
+	// Some setlists also have lines for the talk between songs.
+	const TALK_TITLE_RE = new RegExp(
+		`${TALK_HEADING_RE.source}|選曲理由|曲終了|歌い終え|告知|宣伝`,
+	);
+	// The end of a song is found by sound: backing music plays all the time,
+	// while talk drops in level between words. The numbers were measured on
+	// 52 songs of three karaoke streams.
+	const SOUND_CHECK_INTERVAL_MS = 1000;
+	const SOUND_SAMPLE_RATE = 8000;
+	// The analyser's buffer, a power of two that holds more than one interval.
+	const SOUND_BUFFER_SAMPLES = 16384;
+	const SOUND_FRAME_SAMPLES = 400;
+	const TALK_WINDOW_FRAMES = (15 * SOUND_SAMPLE_RATE) / SOUND_FRAME_SAMPLES;
+	// 12 dB below the mean.
+	const QUIET_POWER_RATIO = 10 ** (-12 / 10);
+	const TALK_QUIET_SHARE = 0.35;
+	// The streamer often still talks when a line starts.
+	const MIN_SONG_SEC = 30;
 	// Used only when the page has no ytcfg, e.g. before YouTube finishes booting.
 	const SOURCE_LOCATION_RE = /([^\s()/]+:\d+):\d+/;
 	const FALLBACK_INNERTUBE_CONTEXT = {
@@ -82,6 +107,11 @@
 	let timestampsVideoId = null;
 	let timestampsRequest = 0;
 	let timestampEntries = [];
+	// What the user clicked for this video; null follows the title.
+	let autoNextChoice = null;
+	let soundContext = null;
+	let soundCapture = null;
+	let soundPowers = [];
 	const hooked = new WeakSet();
 
 	const style = `
@@ -291,7 +321,7 @@
 	}
 
 	function updateButtonStates(rate) {
-		for (const b of document.querySelectorAll(`.${BTN_CLASS}`)) {
+		for (const b of document.querySelectorAll(`.${BTN_CLASS}[data-rate]`)) {
 			const r = Number.parseFloat(b.dataset.rate);
 			b.classList.toggle("active", r === rate);
 		}
@@ -353,6 +383,15 @@
 				? [next.time, next.title].filter(Boolean).join(" ")
 				: "";
 		});
+
+		const autoNextBtn = addButton("AUTO");
+		autoNextBtn.id = AUTO_NEXT_BTN_ID;
+		autoNextBtn.title = "Jump to the next song when a song ends";
+		autoNextBtn.hidden = true;
+		autoNextBtn.onclick = () => {
+			autoNextChoice = !autoNextOn();
+			renderAutoNext();
+		};
 
 		const panel = document.createElement("div");
 		panel.id = TIMESTAMPS_PANEL_ID;
@@ -417,6 +456,15 @@
 		return title ? `${title} ${next}` : next;
 	}
 
+	function hasArtist(entry) {
+		return /[/／]/.test(entry.title);
+	}
+
+	// A numbered line can be a song whose artist was left out.
+	function isWrittenAsSong(entry) {
+		return hasArtist(entry) || NUMBERED_RE.test(entry.title);
+	}
+
 	// Some comments put a summary (e.g. one line per guest) before the full
 	// list and repeat its lines there, so the lines are sorted by time and a
 	// line that repeats an earlier one is dropped. Lines are compared before
@@ -425,10 +473,16 @@
 	function parseSetlist(text) {
 		const entries = new Map();
 		const lines = text.split(/\r?\n/);
+		let underTalkHeading = false;
 		for (const [i, line] of lines.entries()) {
 			if (DATE_RE.test(line)) continue;
 			const parts = splitSetlistLine(line);
-			if (!parts) continue;
+			if (!parts) {
+				// Text above the whole list, such as "歌もトークも最高", is no heading.
+				if (line.trim())
+					underTalkHeading = entries.size > 0 && TALK_HEADING_RE.test(line);
+				continue;
+			}
 			const seconds = parseTimestamp(parts.time);
 			// 0:00 marks the waiting screen, not a song or the stream start.
 			if (seconds === 0) continue;
@@ -436,9 +490,16 @@
 			const title = appendNextLineToShortTitle(ownTitle, lines[i + 1]);
 			const key = `${seconds}\t${ownTitle}`;
 			if (entries.get(key)?.title.length >= title.length) continue;
-			entries.set(key, { time: parts.time, seconds, title });
+			const isTalk = underTalkHeading || TALK_TITLE_RE.test(title);
+			entries.set(key, { time: parts.time, seconds, title, isTalk });
 		}
-		return [...entries.values()].sort((a, b) => a.seconds - b.seconds);
+		const sorted = [...entries.values()].sort((a, b) => a.seconds - b.seconds);
+		const withArtist = sorted.filter(hasArtist);
+		if (withArtist.length < sorted.length * MIN_ARTIST_SHARE) return sorted;
+		return sorted.map((entry) => ({
+			...entry,
+			isTalk: entry.isTalk || !isWrittenAsSong(entry),
+		}));
 	}
 
 	function pickSetlist(commentTexts) {
@@ -589,11 +650,15 @@
 		if (v) v.currentTime = seconds;
 	}
 
+	// The entries are sorted by time, so the first match is the earliest.
+	function streamStart(entries) {
+		return entries.find((entry) => START_TITLE_RE.test(entry.title));
+	}
+
 	// Jumps once per load. It stays put when the URL asks for a position
 	// (&t=) or the video is already past the start, e.g. when resuming.
-	// The entries are sorted by time, so the first match is the earliest.
 	function autoSeekToStart(entries) {
-		const start = entries.find((entry) => START_TITLE_RE.test(entry.title));
+		const start = streamStart(entries);
 		if (!start) return false;
 		if (new URLSearchParams(location.search).has("t")) return true;
 		const video = mainVideo();
@@ -613,6 +678,139 @@
 	function seekToNextTimestamp() {
 		const next = nextTimestamp();
 		if (next) seekTo(next.seconds);
+	}
+
+	function timestampAfterSong(currentTime) {
+		const current = timestampEntries.findLastIndex(
+			(entry) => entry.seconds <= currentTime,
+		);
+		const line = timestampEntries[current];
+		if (!line) return undefined;
+		if (line.seconds === streamStart(timestampEntries)?.seconds)
+			return undefined;
+		if (!line.isTalk && currentTime - line.seconds < MIN_SONG_SEC)
+			return undefined;
+		// Unlike NEXT, this may not skip a line that is about to start, or a
+		// song that follows the talk right away would be lost.
+		return timestampEntries.slice(current + 1).find((entry) => !entry.isTalk);
+	}
+
+	// captureStream leaves the video's own sound alone. A media element source
+	// would mute the video while its AudioContext is suspended.
+	function captureSound(video) {
+		const stream = video.captureStream();
+		const [track] = stream.getAudioTracks();
+		if (!track) return null;
+		soundContext ??= new AudioContext({ sampleRate: SOUND_SAMPLE_RATE });
+		const analyser = soundContext.createAnalyser();
+		analyser.fftSize = SOUND_BUFFER_SAMPLES;
+		const source = soundContext.createMediaStreamSource(stream);
+		source.connect(analyser);
+		return { src: video.currentSrc, source, track, analyser };
+	}
+
+	// Returns null while the sound cannot be heard yet.
+	function runningAnalyser(video) {
+		// A capture goes silent when the video ends, which ends its track, and
+		// when the video loads another source, which leaves the track "live".
+		if (
+			soundCapture?.track.readyState !== "live" ||
+			soundCapture.src !== video.currentSrc
+		) {
+			soundCapture?.source.disconnect();
+			soundCapture = captureSound(video);
+			soundPowers = [];
+		}
+		if (!soundCapture) return null;
+		// Browsers keep the context suspended until the user touches the page.
+		if (soundContext.state !== "running") {
+			soundContext.resume();
+			return null;
+		}
+		return soundCapture.analyser;
+	}
+
+	// The mean power of each short frame since the last check.
+	function latestSoundPowers(analyser) {
+		const samples = new Float32Array(SOUND_BUFFER_SAMPLES);
+		analyser.getFloatTimeDomainData(samples);
+		const perCheck = (SOUND_SAMPLE_RATE * SOUND_CHECK_INTERVAL_MS) / 1000;
+		const powers = [];
+		for (
+			let start = samples.length - perCheck;
+			start < samples.length;
+			start += SOUND_FRAME_SAMPLES
+		) {
+			const frame = samples.subarray(start, start + SOUND_FRAME_SAMPLES);
+			powers.push(mean(frame.map((sample) => sample ** 2)));
+		}
+		return powers;
+	}
+
+	function mean(numbers) {
+		return numbers.reduce((sum, n) => sum + n, 0) / numbers.length;
+	}
+
+	function isTalk(powers) {
+		if (powers.length < TALK_WINDOW_FRAMES) return false;
+		const quietBelow = mean(powers) * QUIET_POWER_RATIO;
+		const quiet = powers.filter((power) => power < quietBelow);
+		return quiet.length / powers.length >= TALK_QUIET_SHARE;
+	}
+
+	function autoNextOn() {
+		if (autoNextChoice != null) return autoNextChoice;
+		const title = loadedVideoInfo()?.title ?? getWatchTitle();
+		return title.includes(KARAOKE_STREAM_TITLE);
+	}
+
+	// Safari has no captureStream, and neither does Firefox before 149.
+	function autoNextAvailable() {
+		return (
+			timestampEntries.length > 0 &&
+			"captureStream" in HTMLMediaElement.prototype
+		);
+	}
+
+	function renderAutoNext() {
+		const btn = document.getElementById(AUTO_NEXT_BTN_ID);
+		if (!btn) return;
+		btn.hidden = !autoNextAvailable();
+		btn.classList.toggle("active", autoNextOn());
+	}
+
+	// An ad plays in the same video element, with its own sound and position.
+	function isPlayingContent(video) {
+		return (
+			!video.paused &&
+			video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+			!video.closest(".ad-showing")
+		);
+	}
+
+	function skipTalk() {
+		// The title can arrive after the list does.
+		renderAutoNext();
+		const video = mainVideo();
+		if (
+			!video ||
+			!autoNextAvailable() ||
+			!autoNextOn() ||
+			!isPlayingContent(video)
+		) {
+			soundPowers = [];
+			return;
+		}
+		const analyser = runningAnalyser(video);
+		if (!analyser) return;
+		soundPowers = [...soundPowers, ...latestSoundPowers(analyser)].slice(
+			-TALK_WINDOW_FRAMES,
+		);
+		if (!isTalk(soundPowers)) return;
+		const next = timestampAfterSong(video.currentTime);
+		if (!next) return;
+		soundPowers = [];
+		seekTo(next.seconds);
 	}
 
 	function setTimestamps(entries) {
@@ -646,6 +844,7 @@
 		);
 		btn.hidden = timestampEntries.length === 0;
 		nextBtn.hidden = btn.hidden;
+		renderAutoNext();
 	}
 
 	async function loadTimestamps() {
@@ -653,6 +852,7 @@
 		if (videoId === timestampsVideoId) return;
 		timestampsVideoId = videoId;
 		const request = ++timestampsRequest;
+		autoNextChoice = null;
 		setTimestamps([]);
 		if (!videoId) return;
 
@@ -697,6 +897,9 @@
 		const onMeta = () => autoSetSpeed();
 		video.addEventListener("loadedmetadata", onMeta);
 		video.addEventListener("durationchange", onMeta);
+		video.addEventListener("seeking", () => {
+			soundPowers = [];
+		});
 	}
 
 	function observePage() {
@@ -746,6 +949,7 @@
 		});
 
 		loadTimestamps();
+		setInterval(skipTalk, SOUND_CHECK_INTERVAL_MS);
 
 		window.addEventListener("yt-navigate-finish", () => {
 			createButtons();
